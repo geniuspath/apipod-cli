@@ -92,12 +92,12 @@ homebrew_casks:
     repository:
       owner: geniuspath
       name: homebrew-tap
-      token: '{{ if isEnvSet "HOMEBREW_TAP_TOKEN" }}{{ .Env.HOMEBREW_TAP_TOKEN }}{{ end }}'
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
     directory: Casks
     homepage: https://www.apipod.ai
     description: Generate images, video and audio with APIPod from the terminal
     license: MIT
-    skip_upload: '{{ if isEnvSet "HOMEBREW_TAP_TOKEN" }}auto{{ else }}true{{ end }}'
+    skip_upload: auto
     commit_author:
       name: apipod-release-bot
       email: release@apipod.ai
