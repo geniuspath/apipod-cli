@@ -77,6 +77,7 @@ type fakeAPI struct {
 	revokeStatus   int
 	jobStatuses    []string // served in order by the status endpoints; the last repeats
 	resultURLs     []string
+	resultTracks   []map[string]string
 	modelsJSON     string
 	schemaJSON     string
 	jobError       string
@@ -190,6 +191,8 @@ func (f *fakeAPI) serveV1(w http.ResponseWriter, r *http.Request, body []byte) {
 		f.ok(w, map[string]string{"task_id": "img_1"})
 	case path == "/v1/videos/generations":
 		f.ok(w, map[string]string{"task_id": "vid_1", "status": "pending"})
+	case path == "/v1/audio/generations":
+		f.ok(w, map[string]string{"task_id": "aud_1", "status": "pending"})
 	case strings.HasPrefix(path, "/v1/videos/status/"):
 		id := strings.TrimPrefix(path, "/v1/videos/status/")
 		if !strings.HasPrefix(id, "vid_") {
@@ -205,6 +208,13 @@ func (f *fakeAPI) serveV1(w http.ResponseWriter, r *http.Request, body []byte) {
 			return
 		}
 		f.ok(w, f.jobStatus(id, false))
+	case strings.HasPrefix(path, "/v1/audio/status/"):
+		id := strings.TrimPrefix(path, "/v1/audio/status/")
+		if !strings.HasPrefix(id, "aud_") {
+			f.fail(w, 404, "", "Task not found")
+			return
+		}
+		f.ok(w, f.jobStatus(id, true))
 	case path == "/v1/uploads":
 		f.serveUpload(w, r)
 	default:
@@ -225,6 +235,9 @@ func (f *fakeAPI) jobStatus(id string, video bool) map[string]any {
 	switch status {
 	case "completed":
 		out["result"] = f.resultURLs
+		if len(f.resultTracks) > 0 {
+			out["tracks"] = f.resultTracks
+		}
 		out["usage"] = map[string]float64{"cost": f.estimate}
 		out["completed_at"] = 1700000000
 	case "failed":
@@ -426,6 +439,10 @@ func newHarness(t *testing.T) *harness {
 		h.cdnMu.Unlock()
 		if strings.HasSuffix(r.URL.Path, ".mp4") {
 			_, _ = w.Write(testutil.MP4)
+			return
+		}
+		if strings.HasSuffix(r.URL.Path, ".mp3") {
+			_, _ = w.Write(testutil.MP3)
 			return
 		}
 		_, _ = w.Write(testutil.PNG)

@@ -1,7 +1,7 @@
 {
   "name": "apipod",
   "version": "0.0.0",
-  "description": "Generate images and video with APIPod from the terminal",
+  "description": "Generate images, video and audio with APIPod from the terminal",
   "homepage": "https://www.apipod.ai",
   "repository": {
     "type": "git",
@@ -27,7 +27,8 @@
     "cli",
     "ai",
     "image-generation",
-    "video-generation"
+    "video-generation",
+    "audio-generation"
   ],
   "optionalDependencies": {
     "@apipod/cli-darwin-arm64": "0.0.0",

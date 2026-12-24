@@ -21,8 +21,8 @@ var categories = []struct {
 	classifications []string
 }{
 	{"image", []string{"text_to_image", "image_to_image"}},
-	{"video", []string{"text_to_video", "image_to_video", "video_to_video"}},
-	{"speech", []string{"audio"}},
+	{"video", []string{"text_to_video", "image_to_video", "reference_to_video", "video_to_video"}},
+	{"audio", []string{"audio"}},
 }
 
 func categoryOf(classifications []string) string {
@@ -67,7 +67,7 @@ func (a *App) newModelsCmd(flags *globalFlags) *cobra.Command {
 		Args: positional(noArgs),
 		RunE: a.run(flags, func(rt *runtime, _ []string) error { return rt.listModels(category) }),
 	}
-	list.Flags().StringVar(&category, "category", "", "filter by category: image, video or speech")
+	list.Flags().StringVar(&category, "category", "", "filter by category: image, video or audio")
 
 	params := &cobra.Command{
 		Use:   "params <model>",
@@ -75,7 +75,7 @@ func (a *App) newModelsCmd(flags *globalFlags) *cobra.Command {
 		Long: `Show a model's request parameters: names, types, defaults and allowed values.
 
 Parameters without a dedicated flag are passed to "apipod image" / "apipod
-video" with -x name=value, and to "apipod cost" with -d name=value.`,
+video" / "apipod audio" with -x name=value, and to "apipod cost" with -d name=value.`,
 		Args: positional(cobra.ExactArgs(1)),
 		RunE: a.run(flags, func(rt *runtime, args []string) error { return rt.modelParams(args[0]) }),
 	}
@@ -85,6 +85,9 @@ video" with -x name=value, and to "apipod cost" with -d name=value.`,
 }
 
 func (rt *runtime) listModels(category string) error {
+	if category == "speech" {
+		category = "audio"
+	}
 	var filters []string
 	if category != "" {
 		for _, cat := range categories {
@@ -93,7 +96,7 @@ func (rt *runtime) listModels(category string) error {
 			}
 		}
 		if filters == nil {
-			return usagef("--category must be one of: image, video, speech")
+			return usagef("--category must be one of: image, video, audio")
 		}
 	} else {
 		filters = []string{""} // one unfiltered request

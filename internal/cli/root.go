@@ -174,7 +174,7 @@ func wantsJSON(args []string) bool {
 func (a *App) newRoot(flags *globalFlags) *cobra.Command {
 	root := &cobra.Command{
 		Use:   "apipod",
-		Short: "Generate images and video with APIPod from the terminal",
+		Short: "Generate images, video and audio with APIPod from the terminal",
 		Long: `apipod is the command-line client for APIPod (https://www.apipod.ai).
 
 It is built for people and for agents alike: add --json to any command for
@@ -212,6 +212,7 @@ Exit codes:
 		a.newCostCmd(flags),
 		a.newGenerateCmd(flags, api.KindImage),
 		a.newGenerateCmd(flags, api.KindVideo),
+		a.newGenerateCmd(flags, api.KindAudio),
 		a.newJobCmd(flags),
 		a.newUploadCmd(flags),
 		a.newBalanceCmd(flags),

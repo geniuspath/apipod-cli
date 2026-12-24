@@ -92,14 +92,14 @@ func TestGenerateSendsIdempotencyKey(t *testing.T) {
 	rec := newRecorder(t, func(_ int, w http.ResponseWriter, _ *http.Request) { writeData(w, `{"task_id":"t1"}`) })
 	c := rec.client(staticToken("Bearer k"))
 
-	for _, kind := range []string{KindImage, KindVideo} {
+	for _, kind := range []string{KindImage, KindVideo, KindAudio} {
 		if _, err := c.Generate(context.Background(), kind, map[string]any{"model": "m"}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	reqs := rec.all()
-	if reqs[0].Path != "/v1/images/generations" || reqs[1].Path != "/v1/videos/generations" {
-		t.Fatalf("paths = %s, %s", reqs[0].Path, reqs[1].Path)
+	if reqs[0].Path != "/v1/images/generations" || reqs[1].Path != "/v1/videos/generations" || reqs[2].Path != "/v1/audio/generations" {
+		t.Fatalf("paths = %s, %s, %s", reqs[0].Path, reqs[1].Path, reqs[2].Path)
 	}
 	keys := map[string]bool{}
 	for _, r := range reqs {
@@ -109,8 +109,8 @@ func TestGenerateSendsIdempotencyKey(t *testing.T) {
 		}
 		keys[key] = true
 	}
-	if len(keys) != 2 {
-		t.Error("two separate generations shared an Idempotency-Key")
+	if len(keys) != 3 {
+		t.Error("separate generations shared an Idempotency-Key")
 	}
 }
 
@@ -423,6 +423,30 @@ func TestGetJobFallsBackFromVideoToImage(t *testing.T) {
 	reqs := rec.all()
 	if reqs[0].Path != "/v1/videos/status/img_1" || reqs[len(reqs)-1].Path != "/v1/images/status/img_1" {
 		t.Errorf("lookup order = %s then %s, want video then image", reqs[0].Path, reqs[len(reqs)-1].Path)
+	}
+}
+
+func TestGetJobFallsBackToAudioAndDecodesTracks(t *testing.T) {
+	rec := newRecorder(t, func(_ int, w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/v1/videos/status/"):
+			writeStatus(w, 500, `{"code":500,"message":"task not found"}`)
+		case strings.HasPrefix(r.URL.Path, "/v1/images/status/"):
+			writeStatus(w, 404, `{"code":404,"message":"Task not found"}`)
+		default:
+			writeData(w, `{"task_id":"aud_1","status":"completed","result":["https://cdn/s.mp3","https://cdn/b.mp3"],"tracks":[{"url":"https://cdn/s.mp3","layer":"speaker"},{"url":"https://cdn/b.mp3","layer":"bgm"}],"usage":{"cost":0.024}}`)
+		}
+	})
+	job, err := rec.client(staticToken("Bearer k")).GetJob(context.Background(), "aud_1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if job.Kind != KindAudio || job.Status != StatusCompleted || len(job.Results) != 2 || len(job.Tracks) != 2 || job.Tracks[0].Layer != "speaker" || job.Tracks[1].Layer != "bgm" {
+		t.Errorf("job = %+v", job)
+	}
+	reqs := rec.all()
+	if len(reqs) != 3 || reqs[2].Path != "/v1/audio/status/aud_1" {
+		t.Errorf("paths = %+v", reqs)
 	}
 }
 

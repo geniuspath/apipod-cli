@@ -7,9 +7,13 @@ import (
 
 // EstimateRequest is the body of POST /v1/pricing/estimate.
 type EstimateRequest struct {
-	ModelID          string            `json:"model_id"`
-	Dimensions       map[string]string `json:"dimensions,omitempty"`
-	HasVideoMaterial bool              `json:"has_video_material,omitempty"`
+	ModelID               string            `json:"model_id"`
+	Dimensions            map[string]string `json:"dimensions,omitempty"`
+	HasVideoMaterial      bool              `json:"has_video_material,omitempty"`
+	SourceVideoURLs       []string          `json:"source_video_urls,omitempty"`
+	SourceAudioURLs       []string          `json:"source_audio_urls,omitempty"`
+	ReferenceVideoSeconds *float64          `json:"reference_video_seconds,omitempty"`
+	SourceAudioSeconds    *float64          `json:"source_audio_seconds,omitempty"`
 }
 
 // Estimate is a price quote.

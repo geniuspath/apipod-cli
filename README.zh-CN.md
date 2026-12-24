@@ -3,10 +3,12 @@
 [English](README.md)
 
 [APIPod](https://www.apipod.ai) 的命令行客户端。APIPod 用一套 API 提供
-[AI 图片生成](https://www.apipod.ai/zh-CN/images)和
-[AI 视频生成](https://www.apipod.ai/zh-CN/videos)，覆盖
-[Seedance 2.0](https://www.apipod.ai/seedance-2.0),
-[Seedance 2.5](https://www.apipod.ai/seedance-2.5) 等模型；本工具让你在终端、脚本或 agent 里调用这些模型、预估一次生成的花费、上传参考素材。
+[AI 图片生成](https://www.apipod.ai/zh-CN/images)、
+[AI 视频生成](https://www.apipod.ai/zh-CN/videos)与
+[AI 音频生成](https://www.apipod.ai/zh-CN/models/seed-audio-1.5)，覆盖
+[Seedance 2.0](https://www.apipod.ai/seedance-2.0)、
+[Seedance 2.5](https://www.apipod.ai/seedance-2.5) 与
+[Seed Audio 1.5](https://www.apipod.ai/zh-CN/models/seed-audio-1.5) 等模型；本工具让你在终端、脚本或 agent 里调用这些模型、预估一次生成的花费、上传参考素材。
 
 如果你是在 Claude、ChatGPT 这类 MCP 宿主里对话式地使用 APIPod，请继续用官方远程 MCP，见 [Agent 与 MCP 集成](https://www.apipod.ai/zh-CN/agent)；`apipod` CLI 面向的是终端、脚本、CI，以及只会跑 shell、没有 MCP 能力的 agent。
 
@@ -89,6 +91,11 @@ apipod image "make it night" -m <model> --image ./photo.png
 apipod video "she turns and smiles" -m <model> --image ./frame.png \
   --duration 5 --resolution 1080p -x generate_audio=true
 
+# 生成音频、视频配音翻译或音轨分离（Seed Audio 1.5）
+apipod audio 'Narrator: "Welcome back."' -m seed-audio-1.5-t2a -o ./out
+apipod audio -m seed-audio-1.5-dubbing --video ./clip.mp4 --target-language ja -o ./out
+apipod audio -m seed-audio-1.5-separation --audio ./mix.mp3 --format wav -o ./out
+
 # 先拿任务号，稍后再取结果
 apipod video "a drone shot over a fjord" -m <model> --no-wait --json
 apipod job wait <job-id> -o ./out
@@ -129,11 +136,12 @@ apipod job wait "$job" -o ./out --json | jq -r '.results[].path'
 | 命令 | 用途 |
 | --- | --- |
 | `auth login` / `logout` / `status` | 浏览器登录或存入 API key；吊销；查看当前凭证 |
-| `models list [--category image\|video\|speech]` | 浏览模型目录 |
+| `models list [--category image\|video\|audio]` | 浏览模型目录 |
 | `models params <model>` | 查看模型接受的参数 |
-| `cost <model> [-d k=v] [--has-video]` | 报价，附当前余额 |
+| `cost <model> [-d k=v] [--has-video] [--source-video] [--source-audio]` | 报价，附当前余额 |
 | `image <prompt> -m <model> [--image] [--aspect] [-n] [-x k=v]` | 生成或编辑图片 |
 | `video [prompt] -m <model> [--image] [--video] [--audio] [--duration] [--resolution] [--aspect] [-x k=v]` | 生成视频 |
+| `audio [prompt] -m <model> [--video] [--audio] [--ref-audio] [--image] [--target-language] [--format] [-x k=v]` | 生成音频、视频翻译配音或音轨分离 |
 | `job get <id>` / `job wait <id> [-o dir] [--timeout]` | 查询任务；等待并下载 |
 | `upload <file>...` | 上传本地媒体，输出公开 URL |
 | `balance [--open]` | 查询余额；`--open` 打开充值页面 |
@@ -162,7 +170,7 @@ apipod job wait "$job" -o ./out --json | jq -r '.results[].path'
 
 | 键 | 含义 |
 | --- | --- |
-| `defaults.image_model`、`defaults.video_model` | 省略 `-m` 时使用的模型 |
+| `defaults.image_model`、`defaults.video_model`、`defaults.audio_model` | 省略 `-m` 时使用的模型 |
 | `defaults.output` | `human`（默认）或 `json` |
 | `spend.confirm_above` | 估价超过多少美元需要确认（默认 `1`） |
 

@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 DIST_NAME = "apipod-cli"          # project name on PyPI
 WHEEL_NAME = "apipod_cli"         # normalized form used in file names
-SUMMARY = "Generate images and video with APIPod from the terminal"
+SUMMARY = "Generate images, video and audio with APIPod from the terminal"
 
 # (goos, goarch) -> wheel platform tags. The binaries are static (CGO disabled)
 # so one Linux build serves both glibc (manylinux) and musl (musllinux).
@@ -79,7 +79,7 @@ def metadata(version: str, readme: str) -> str:
         f"Summary: {SUMMARY}\n"
         "License-Expression: MIT\n"
         "License-File: LICENSE\n"
-        "Keywords: apipod,cli,ai,image-generation,video-generation\n"
+        "Keywords: apipod,cli,ai,image-generation,video-generation,audio-generation\n"
         "Project-URL: Homepage, https://www.apipod.ai\n"
         "Project-URL: Repository, https://github.com/geniuspath/apipod-cli\n"
         "Project-URL: Issues, https://github.com/geniuspath/apipod-cli/issues\n"

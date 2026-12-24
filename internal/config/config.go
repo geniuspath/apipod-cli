@@ -36,6 +36,7 @@ type Notices struct {
 type Defaults struct {
 	ImageModel string `toml:"image_model,omitempty"`
 	VideoModel string `toml:"video_model,omitempty"`
+	AudioModel string `toml:"audio_model,omitempty"`
 	Output     string `toml:"output,omitempty"` // "human" or "json"
 }
 
@@ -122,7 +123,7 @@ func writeFileAtomic(path string, data []byte, perm fs.FileMode) error {
 
 // Keys lists the settable keys in display order.
 func Keys() []string {
-	return []string{"defaults.image_model", "defaults.video_model", "defaults.output", "spend.confirm_above"}
+	return []string{"defaults.image_model", "defaults.video_model", "defaults.audio_model", "defaults.output", "spend.confirm_above"}
 }
 
 // Get returns the string value of key ("" when unset).
@@ -132,6 +133,8 @@ func (c Config) Get(key string) (string, error) {
 		return c.Defaults.ImageModel, nil
 	case "defaults.video_model":
 		return c.Defaults.VideoModel, nil
+	case "defaults.audio_model":
+		return c.Defaults.AudioModel, nil
 	case "defaults.output":
 		return c.Defaults.Output, nil
 	case "spend.confirm_above":
@@ -149,6 +152,8 @@ func (c Config) Set(key, value string) (Config, error) {
 		out.Defaults.ImageModel = value
 	case "defaults.video_model":
 		out.Defaults.VideoModel = value
+	case "defaults.audio_model":
+		out.Defaults.AudioModel = value
 	case "defaults.output":
 		if value != "" && value != "human" && value != "json" {
 			return c, fmt.Errorf("defaults.output must be human or json")

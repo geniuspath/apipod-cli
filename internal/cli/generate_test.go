@@ -13,6 +13,7 @@ import (
 const (
 	imageGen = "/v1/images/generations"
 	videoGen = "/v1/videos/generations"
+	audioGen = "/v1/audio/generations"
 	estimate = "/v1/pricing/estimate"
 	uploads  = "/v1/uploads"
 )
@@ -526,5 +527,95 @@ func TestSingleURLInputThroughExtraFile(t *testing.T) {
 	// A reference video is billed extra by some models, whichever key carries it.
 	if est := jsonBody(t, h.api.to(estimate)[0]); est["has_video_material"] != true {
 		t.Errorf("estimate body = %v, want has_video_material", est)
+	}
+}
+
+func TestAudioGeneratesDownloadsTracksAndPassesRemoteURLsToEstimate(t *testing.T) {
+	h := newHarness(t)
+	h.useKey()
+	h.api.resultURLs = []string{
+		h.cdn.URL + "/results/speaker.mp3",
+		h.cdn.URL + "/results/bgm.mp3",
+	}
+	h.api.resultTracks = []map[string]string{
+		{"url": h.cdn.URL + "/results/speaker.mp3", "layer": "speaker"},
+		{"url": h.cdn.URL + "/results/bgm.mp3", "layer": "bgm"},
+	}
+	out := t.TempDir()
+	res := h.run(
+		"audio",
+		"-m", "seed-audio-1.5-separation",
+		"--audio", "https://example.com/mix.mp3",
+		"--format", "mp3",
+		"-o", out,
+		"--json",
+	).wantCode(t, exitcode.OK)
+
+	estBody := jsonBody(t, h.api.to(estimate)[0])
+	if estBody["model_id"] != "seed-audio-1.5-separation" {
+		t.Errorf("estimate body = %v", estBody)
+	}
+	if src, ok := estBody["source_audio_urls"].([]any); !ok || len(src) != 1 || src[0] != "https://example.com/mix.mp3" {
+		t.Errorf("source_audio_urls = %#v", estBody["source_audio_urls"])
+	}
+
+	body := jsonBody(t, h.api.to(audioGen)[0])
+	if body["model"] != "seed-audio-1.5-separation" || body["audio_url"] != "https://example.com/mix.mp3" || body["output_format"] != "mp3" {
+		t.Errorf("audio body = %v", body)
+	}
+	if _, hasPrompt := body["prompt"]; hasPrompt {
+		t.Errorf("omitted prompt should not be sent: %v", body)
+	}
+
+	var job jobView
+	res.decode(t, &job)
+	if job.JobID != "aud_1" || job.Kind != "audio" || job.Status != "completed" {
+		t.Errorf("job = %+v", job.Job)
+	}
+	if len(job.Results) != 2 || job.Results[0].Path != filepath.Join(out, "aud_1-1.mp3") || job.Results[1].Path != filepath.Join(out, "aud_1-2.mp3") {
+		t.Errorf("results = %+v", job.Results)
+	}
+	if len(job.Tracks) != 2 || job.Tracks[0].Layer != "speaker" || job.Tracks[1].Layer != "bgm" {
+		t.Errorf("tracks = %+v", job.Tracks)
+	}
+}
+
+func TestAudioDubbingAndLocalRefUpload(t *testing.T) {
+	h := newHarness(t)
+	h.useKey()
+	clip := h.file("clip.mp4", mp4Fixture)
+	voice := h.file("voice.mp3", mp3Fixture)
+	h.run(
+		"audio",
+		`Host: "Welcome!"`,
+		"-m", "seed-audio-1.5-v2a",
+		"--video", clip,
+		"--ref-audio", voice,
+		"--format", "wav",
+		"--no-wait", "--yes",
+	).wantCode(t, exitcode.OK)
+
+	body := jsonBody(t, h.api.to(audioGen)[0])
+	if body["video_url"] != "https://cdn.example.test/uploads/2" {
+		t.Errorf("video_url = %#v", body["video_url"])
+	}
+	if refs, ok := body["audio_urls"].([]any); !ok || len(refs) != 1 || refs[0] != "https://cdn.example.test/uploads/1" {
+		t.Errorf("audio_urls = %#v", body["audio_urls"])
+	}
+	if body["output_format"] != "wav" {
+		t.Errorf("output_format = %#v", body["output_format"])
+	}
+
+	// Dubbing passes target_language and video_url without prompt, and default audio_model works.
+	h.api.reset()
+	h.run("config", "set", "defaults.audio_model", "seed-audio-1.5-dubbing").wantCode(t, exitcode.OK)
+	h.run("audio", "--video", "https://example.com/talk.mp4", "--target-language", "ja", "--no-wait").wantCode(t, exitcode.OK)
+	dubBody := jsonBody(t, h.api.to(audioGen)[0])
+	if dubBody["model"] != "seed-audio-1.5-dubbing" || dubBody["target_language"] != "ja" || dubBody["video_url"] != "https://example.com/talk.mp4" {
+		t.Errorf("dubbing body = %v", dubBody)
+	}
+	estBody := jsonBody(t, h.api.to(estimate)[0])
+	if src, ok := estBody["source_video_urls"].([]any); !ok || len(src) != 1 || src[0] != "https://example.com/talk.mp4" {
+		t.Errorf("source_video_urls = %#v", estBody["source_video_urls"])
 	}
 }

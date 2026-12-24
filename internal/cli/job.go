@@ -102,10 +102,14 @@ func jobNotFound(id string, err error) error {
 }
 
 func pollInterval(kind string) time.Duration {
-	if kind == api.KindImage {
+	switch kind {
+	case api.KindImage:
 		return 3 * time.Second
+	case api.KindAudio:
+		return 4 * time.Second
+	default:
+		return 5 * time.Second
 	}
-	return 5 * time.Second
 }
 
 // waitForJob polls until the job is terminal or the timeout passes.
@@ -251,11 +255,15 @@ func (rt *runtime) printJob(job api.Job, estimate *float64) error {
 		if job.Text != "" {
 			pairs = append(pairs, "Text", job.Text)
 		}
-		for _, r := range job.Results {
+		for i, r := range job.Results {
+			layer := ""
+			if i < len(job.Tracks) && job.Tracks[i].Layer != "" {
+				layer = " (" + job.Tracks[i].Layer + ")"
+			}
 			if r.Path != "" {
-				pairs = append(pairs, "Saved", r.Path)
+				pairs = append(pairs, "Saved"+layer, r.Path)
 			} else {
-				pairs = append(pairs, "Result", r.URL)
+				pairs = append(pairs, "Result"+layer, r.URL)
 			}
 		}
 		rt.p.KV(w, pairs...)

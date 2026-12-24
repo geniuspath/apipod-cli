@@ -91,6 +91,7 @@ func TestSetGetSaveLoadRoundTrip(t *testing.T) {
 	for key, value := range map[string]string{
 		"defaults.image_model": "gpt-image-2",
 		"defaults.video_model": "kling-3.0-turbo-t2v",
+		"defaults.audio_model": "seed-audio-1.5-t2a",
 		"defaults.output":      "json",
 		"spend.confirm_above":  "0.25",
 	} {

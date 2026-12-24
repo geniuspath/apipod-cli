@@ -95,7 +95,7 @@ homebrew_casks:
       token: '{{ envOrDefault "HOMEBREW_TAP_TOKEN" "" }}'
     directory: Casks
     homepage: https://www.apipod.ai
-    description: Generate images and video with APIPod from the terminal
+    description: Generate images, video and audio with APIPod from the terminal
     license: MIT
     skip_upload: '{{ if isEnvSet "HOMEBREW_TAP_TOKEN" }}auto{{ else }}true{{ end }}'
     commit_author:

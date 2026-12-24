@@ -191,6 +191,13 @@ func TestJobGet(t *testing.T) {
 	if job.Kind != "image" || job.Status != "completed" || len(job.Results) != 1 || job.Results[0].Path != "" {
 		t.Errorf("job = %+v", job.Job)
 	}
+	// An audio id falls through video and image to /v1/audio/status/:id.
+	h.api.resultTracks = []map[string]string{{"url": h.cdn.URL + "/results/one.png", "layer": "speaker"}}
+	res = h.run("job", "get", "aud_1", "--json").wantCode(t, exitcode.OK)
+	res.decode(t, &job)
+	if job.Kind != "audio" || job.Status != "completed" || len(job.Tracks) != 1 || job.Tracks[0].Layer != "speaker" {
+		t.Errorf("audio job = %+v", job.Job)
+	}
 	h.run("job", "get", "unknown_id").wantCode(t, exitcode.NotFound)
 	h.run("job", "get").wantCode(t, exitcode.Usage)
 }
@@ -357,8 +364,17 @@ func TestModelsList(t *testing.T) {
 	for _, c := range h.api.to("/public/models") {
 		classes = append(classes, c.Query.Get("classification"))
 	}
-	if strings.Join(classes, ",") != "text_to_video,image_to_video,video_to_video" {
+	if strings.Join(classes, ",") != "text_to_video,image_to_video,reference_to_video,video_to_video" {
 		t.Errorf("classification filters = %v", classes)
+	}
+	// Both audio and legacy alias speech map to classification=audio.
+	for _, cat := range []string{"audio", "speech"} {
+		h.api.reset()
+		h.run("models", "list", "--category", cat).wantCode(t, exitcode.OK)
+		calls := h.api.to("/public/models")
+		if len(calls) != 1 || calls[0].Query.Get("classification") != "audio" {
+			t.Errorf("--category %s calls = %+v", cat, calls)
+		}
 	}
 	h.run("models", "list", "--category", "llm").wantCode(t, exitcode.Usage)
 }
@@ -411,6 +427,28 @@ func TestCost(t *testing.T) {
 	if body["model_id"] != "kling" || body["has_video_material"] != true || dims["duration"] != "10" || dims["resolution"] != "1080p" {
 		t.Errorf("estimate body = %v", body)
 	}
+
+	// Audio pricing flags pass through source URLs and synthetic seconds.
+	h.api.reset()
+	h.run(
+		"cost", "seed-audio-1.5-separation",
+		"--source-video", "https://example.com/v.mp4",
+		"--source-audio", "https://example.com/a.mp3",
+		"--reference-video-seconds", "12.5",
+		"--source-audio-seconds", "30",
+		"--json",
+	).wantCode(t, exitcode.OK)
+	audEst := jsonBody(t, h.api.to(estimate)[0])
+	if audEst["reference_video_seconds"] != 12.5 || audEst["source_audio_seconds"] != float64(30) {
+		t.Errorf("audio estimate body = %v", audEst)
+	}
+	if sv, ok := audEst["source_video_urls"].([]any); !ok || len(sv) != 1 || sv[0] != "https://example.com/v.mp4" {
+		t.Errorf("source_video_urls = %#v", audEst["source_video_urls"])
+	}
+	if sa, ok := audEst["source_audio_urls"].([]any); !ok || len(sa) != 1 || sa[0] != "https://example.com/a.mp3" {
+		t.Errorf("source_audio_urls = %#v", audEst["source_audio_urls"])
+	}
+
 	h.run("cost", "kling", "-d", "bad").wantCode(t, exitcode.Usage)
 	h.run("cost").wantCode(t, exitcode.Usage)
 }

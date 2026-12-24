@@ -3,10 +3,12 @@
 [简体中文](README.zh-CN.md)
 
 The command-line client for [APIPod](https://www.apipod.ai), one API for
-[AI image generation](https://www.apipod.ai/images) and
-[AI video generation](https://www.apipod.ai/videos) with models such as
+[AI image generation](https://www.apipod.ai/images),
+[AI video generation](https://www.apipod.ai/videos) and
+[AI audio generation](https://www.apipod.ai/models/seed-audio-1.5) with models such as
 [Seedance 2.0](https://www.apipod.ai/seedance-2.0),
-[Seedance 2.5](https://www.apipod.ai/seedance-2.5): generate those models' output,
+[Seedance 2.5](https://www.apipod.ai/seedance-2.5) and
+[Seed Audio 1.5](https://www.apipod.ai/models/seed-audio-1.5): generate those models' output,
 estimate what a generation costs, and upload reference media, from a terminal,
 a script or an agent.
 
@@ -112,6 +114,11 @@ apipod image "make it night" -m <model> --image ./photo.png
 apipod video "she turns and smiles" -m <model> --image ./frame.png \
   --duration 5 --resolution 1080p -x generate_audio=true
 
+# Generate audio, dub a video, or separate audio stems (Seed Audio 1.5)
+apipod audio 'Narrator: "Welcome back."' -m seed-audio-1.5-t2a -o ./out
+apipod audio -m seed-audio-1.5-dubbing --video ./clip.mp4 --target-language ja -o ./out
+apipod audio -m seed-audio-1.5-separation --audio ./mix.mp3 --format wav -o ./out
+
 # Submit without waiting, then pick the job up later
 apipod video "a drone shot over a fjord" -m <model> --no-wait --json
 apipod job wait <job-id> -o ./out
@@ -164,11 +171,12 @@ apipod job wait "$job" -o ./out --json | jq -r '.results[].path'
 | Command | Purpose |
 | --- | --- |
 | `auth login` / `logout` / `status` | Sign in through the browser or store an API key; revoke; inspect |
-| `models list [--category image\|video\|speech]` | Browse the catalog |
+| `models list [--category image\|video\|audio]` | Browse the catalog |
 | `models params <model>` | Parameters a model accepts |
-| `cost <model> [-d k=v] [--has-video]` | Price quote, with the current balance |
+| `cost <model> [-d k=v] [--has-video] [--source-video] [--source-audio]` | Price quote, with the current balance |
 | `image <prompt> -m <model> [--image] [--aspect] [-n] [-x k=v]` | Generate or edit an image |
 | `video [prompt] -m <model> [--image] [--video] [--audio] [--duration] [--resolution] [--aspect] [-x k=v]` | Generate a video |
+| `audio [prompt] -m <model> [--video] [--audio] [--ref-audio] [--image] [--target-language] [--format] [-x k=v]` | Generate, dub or separate audio |
 | `job get <id>` / `job wait <id> [-o dir] [--timeout]` | Check a job; wait and download |
 | `upload <file>...` | Upload local media, print public URLs |
 | `balance [--open]` | Remaining balance; `--open` opens the billing page |
@@ -199,7 +207,7 @@ Settings live in `config.toml` in the user configuration directory
 
 | Key | Meaning |
 | --- | --- |
-| `defaults.image_model`, `defaults.video_model` | Model used when `-m` is omitted |
+| `defaults.image_model`, `defaults.video_model`, `defaults.audio_model` | Model used when `-m` is omitted |
 | `defaults.output` | `human` (default) or `json` |
 | `spend.confirm_above` | Estimated cost in USD above which a generation needs approval (default `1`) |
 

@@ -13,19 +13,24 @@ import (
 	"github.com/geniuspath/apipod-cli/internal/media"
 )
 
-// generateOptions are the flags of `apipod image` and `apipod video`.
+// generateOptions are the flags of `apipod image`, `apipod video` and `apipod audio`.
 type generateOptions struct {
-	kind       string
-	model      string
-	images     []string
-	videos     []string
-	audios     []string
-	aspect     string
-	n          int
-	duration   int
-	resolution string
-	extras     []string
-	wait       waitOptions
+	kind           string
+	model          string
+	images         []string
+	videos         []string
+	audios         []string
+	videoURL       string
+	audioURL       string
+	refAudios      []string
+	targetLanguage string
+	outputFormat   string
+	aspect         string
+	n              int
+	duration       int
+	resolution     string
+	extras         []string
+	wait           waitOptions
 }
 
 func (a *App) newGenerateCmd(flags *globalFlags, kind string) *cobra.Command {
@@ -35,7 +40,6 @@ func (a *App) newGenerateCmd(flags *globalFlags, kind string) *cobra.Command {
 	f := cmd.Flags()
 	f.StringVarP(&opts.model, "model", "m", "", "model id (see `apipod models list`)")
 	f.StringArrayVar(&opts.images, "image", nil, "reference image: local file or URL (repeatable)")
-	f.StringVar(&opts.aspect, "aspect", "", "aspect ratio, e.g. 16:9, 9:16, 1:1")
 	f.StringArrayVarP(&opts.extras, "extra", "x", nil, "model-specific parameter as key=value; key=@file uploads a local file (repeatable)")
 	opts.wait.register(cmd)
 
@@ -48,15 +52,15 @@ refuses to spend and exits with code 6.
 Local files given as references are uploaded first; their URLs are public.
 Model-specific parameters ("apipod models params <model>") go in -x key=value;
 values that parse as JSON are sent as JSON (-x seed=42, -x draft=true).
-The reference flags fill image_urls, video_urls and audio_urls. A model that
-names its input differently takes it through -x, where @ uploads a local file:
--x video_url=@./clip.mp4
+A model that names an input differently takes it through -x, where @ uploads
+a local file: -x video_url=@./clip.mp4
 
 By default the command waits for the job and downloads the results into the
 directory given with -o (default: the current directory). With --no-wait it
 prints the job id and returns immediately.`
 
-	if kind == api.KindImage {
+	switch kind {
+	case api.KindImage:
 		cmd.Use = "image <prompt>"
 		cmd.Short = "Generate or edit an image"
 		cmd.Long = "Generate an image from a prompt, or edit reference images.\n" + common
@@ -64,7 +68,24 @@ prints the job id and returns immediately.`
   apipod image "make it night" -m gpt-image-2 --image ./photo.png -o ./out
   apipod image "a logo" -m gpt-image-2 -n 2 --max-cost 0.50 --json`
 		cmd.Args = positional(cobra.ExactArgs(1))
+		f.StringVar(&opts.aspect, "aspect", "", "aspect ratio, e.g. 16:9, 9:16, 1:1")
 		f.IntVarP(&opts.n, "count", "n", 0, "number of images")
+		return cmd
+
+	case api.KindAudio:
+		cmd.Use = "audio [prompt]"
+		cmd.Short = "Generate, dub or separate audio"
+		cmd.Long = "Generate audio from a script, score a video, dub a video into another language, or separate mixed audio into stems (e.g. Seed Audio 1.5).\n" + common
+		cmd.Example = `  apipod audio 'Narrator: "Welcome back."' -m seed-audio-1.5-t2a -o ./out
+  apipod audio 'Host: "Watch closely."' -m seed-audio-1.5-v2a --video ./clip.mp4
+  apipod audio -m seed-audio-1.5-dubbing --video ./clip.mp4 --target-language ja
+  apipod audio -m seed-audio-1.5-separation --audio ./mix.mp3 --format wav`
+		cmd.Args = positional(cobra.MaximumNArgs(1))
+		f.StringVar(&opts.videoURL, "video", "", "source video for video-to-audio or dubbing: local file or URL")
+		f.StringVar(&opts.audioURL, "audio", "", "source audio for stem separation: local file or URL")
+		f.StringArrayVar(&opts.refAudios, "ref-audio", nil, "reference voice audio clip: local file or URL (repeatable)")
+		f.StringVar(&opts.targetLanguage, "target-language", "", "target dubbing language code, e.g. en, zh, ja, es-ES")
+		f.StringVar(&opts.outputFormat, "format", "", "output audio format: mp3 or wav")
 		return cmd
 	}
 
@@ -75,6 +96,7 @@ prints the job id and returns immediately.`
   apipod video "she turns and smiles" -m <model> --image ./first-frame.png --yes
   apipod video -m <model> --image ./frame.png --no-wait --max-cost 2 --json`
 	cmd.Args = positional(cobra.MaximumNArgs(1))
+	f.StringVar(&opts.aspect, "aspect", "", "aspect ratio, e.g. 16:9, 9:16, 1:1")
 	f.StringArrayVar(&opts.videos, "video", nil, "reference video: local file or URL (repeatable)")
 	f.StringArrayVar(&opts.audios, "audio", nil, "reference audio: local file or URL (repeatable)")
 	f.IntVar(&opts.duration, "duration", 0, "duration in seconds")
@@ -107,15 +129,25 @@ func parseRefs(values []string, wantKind string) ([]media.Ref, error) {
 // collectMedia gathers every media reference of the command — dedicated
 // flags and -x key=@file — validating all local files up front.
 func collectMedia(opts *generateOptions, ex extras) ([]mediaField, error) {
-	flags := []struct {
+	type flagSpec struct {
 		key    string
 		kind   string
 		values []string
-	}{
-		{"image_urls", media.KindImage, opts.images},
-		{"video_urls", media.KindVideo, opts.videos},
-		{"audio_urls", media.KindAudio, opts.audios},
+		list   bool
 	}
+	flags := []flagSpec{
+		{"image_urls", media.KindImage, opts.images, true},
+		{"video_urls", media.KindVideo, opts.videos, true},
+		{"audio_urls", media.KindAudio, opts.audios, true},
+		{"audio_urls", media.KindAudio, opts.refAudios, true},
+	}
+	if strings.TrimSpace(opts.videoURL) != "" {
+		flags = append(flags, flagSpec{"video_url", media.KindVideo, []string{opts.videoURL}, false})
+	}
+	if strings.TrimSpace(opts.audioURL) != "" {
+		flags = append(flags, flagSpec{"audio_url", media.KindAudio, []string{opts.audioURL}, false})
+	}
+
 	// Usage errors first: they need no filesystem access.
 	for _, flag := range flags {
 		if len(flag.values) == 0 {
@@ -138,7 +170,7 @@ func collectMedia(opts *generateOptions, ex extras) ([]mediaField, error) {
 		if err != nil {
 			return nil, err
 		}
-		fields = append(fields, mediaField{key: flag.key, refs: refs, list: true})
+		fields = append(fields, mediaField{key: flag.key, refs: refs, list: flag.list})
 	}
 	for _, key := range ex.order {
 		// -x files may be any media kind; the model decides what it accepts.
@@ -157,6 +189,51 @@ func collectMedia(opts *generateOptions, ex extras) ([]mediaField, error) {
 		return nil, exitcode.New(exitcode.Validation, "too many local files: at most %d can be uploaded per command", media.MaxFilesPerCommand)
 	}
 	return fields, nil
+}
+
+// collectRemoteSourceURLs extracts already-remote URLs for keys matching wantKeys
+// so /v1/pricing/estimate can probe exact source duration before uploading.
+func collectRemoteSourceURLs(fields []mediaField, body map[string]any, wantKeys ...string) []string {
+	want := make(map[string]bool, len(wantKeys))
+	for _, k := range wantKeys {
+		want[k] = true
+	}
+	seen := map[string]bool{}
+	var out []string
+	add := func(raw string) {
+		u := strings.TrimSpace(raw)
+		if u == "" || !media.IsRemote(u) || seen[u] {
+			return
+		}
+		seen[u] = true
+		out = append(out, u)
+	}
+	for _, f := range fields {
+		if !want[f.key] {
+			continue
+		}
+		for _, r := range f.refs {
+			if r.File == nil && r.Remote != "" {
+				add(r.Remote)
+			}
+		}
+	}
+	for k, v := range body {
+		if !want[k] {
+			continue
+		}
+		switch tv := v.(type) {
+		case string:
+			add(tv)
+		case []any:
+			for _, item := range tv {
+				if s, ok := item.(string); ok {
+					add(s)
+				}
+			}
+		}
+	}
+	return out
 }
 
 // hasVideoInput reports whether the request supplies a reference video,
@@ -213,9 +290,12 @@ type generationPlan struct {
 func (rt *runtime) planGeneration(opts *generateOptions, args []string) (generationPlan, error) {
 	model := strings.TrimSpace(opts.model)
 	if model == "" {
-		if opts.kind == api.KindImage {
+		switch opts.kind {
+		case api.KindImage:
 			model = rt.cfg.Defaults.ImageModel
-		} else {
+		case api.KindAudio:
+			model = rt.cfg.Defaults.AudioModel
+		default:
 			model = rt.cfg.Defaults.VideoModel
 		}
 	}
@@ -272,6 +352,12 @@ func requestBody(opts *generateOptions, ex extras, model, prompt string) map[str
 	if opts.resolution != "" {
 		body["resolution"] = opts.resolution
 	}
+	if strings.TrimSpace(opts.targetLanguage) != "" {
+		body["target_language"] = strings.TrimSpace(opts.targetLanguage)
+	}
+	if strings.TrimSpace(opts.outputFormat) != "" {
+		body["output_format"] = strings.TrimSpace(opts.outputFormat)
+	}
 	// The CLI polls for the result; a callback URL would make the server
 	// push task data to an address chosen on the command line.
 	delete(body, "callback_url")
@@ -306,9 +392,9 @@ func (rt *runtime) uploadReferences(ctx context.Context, client *api.Client, pla
 	return body, nil
 }
 
-// generate runs `apipod image` / `apipod video`. The order is the safety
-// property: validate locally, resolve the credential, estimate and pass the
-// spending guard — and only then upload anything or create a task.
+// generate runs `apipod image` / `apipod video` / `apipod audio`. The order is
+// the safety property: validate locally, resolve the credential, estimate and
+// pass the spending guard — and only then upload anything or create a task.
 func (rt *runtime) generate(opts *generateOptions, args []string) error {
 	plan, err := rt.planGeneration(opts, args)
 	if err != nil {
@@ -320,7 +406,9 @@ func (rt *runtime) generate(opts *generateOptions, args []string) error {
 	}
 	ctx := rt.cmd.Context()
 
-	estimate, err := rt.estimate(client, plan.model, plan.body, hasVideoInput(plan.fields, plan.body))
+	sourceVideos := collectRemoteSourceURLs(plan.fields, plan.body, "video_url", "video_urls")
+	sourceAudios := collectRemoteSourceURLs(plan.fields, plan.body, "audio_url")
+	estimate, err := rt.estimate(client, plan.model, plan.body, hasVideoInput(plan.fields, plan.body), sourceVideos, sourceAudios)
 	if err != nil {
 		return err
 	}
@@ -359,11 +447,13 @@ func (rt *runtime) generate(opts *generateOptions, args []string) error {
 // price could not be determined; the spending guard then treats the request
 // as needing explicit approval. Errors that would also fail the generation
 // (bad credential, unknown model) are returned.
-func (rt *runtime) estimate(client *api.Client, model string, body map[string]any, hasVideo bool) (*float64, error) {
+func (rt *runtime) estimate(client *api.Client, model string, body map[string]any, hasVideo bool, sourceVideos, sourceAudios []string) (*float64, error) {
 	est, err := client.EstimateCost(rt.cmd.Context(), api.EstimateRequest{
 		ModelID:          model,
 		Dimensions:       pricingDimensions(body),
 		HasVideoMaterial: hasVideo,
+		SourceVideoURLs:  sourceVideos,
+		SourceAudioURLs:  sourceAudios,
 	})
 	if err == nil {
 		return &est.Price, nil

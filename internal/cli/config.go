@@ -19,6 +19,7 @@ func (a *App) newConfigCmd(flags *globalFlags) *cobra.Command {
 Keys:
   defaults.image_model   model used by "apipod image" when -m is omitted
   defaults.video_model   model used by "apipod video" when -m is omitted
+  defaults.audio_model   model used by "apipod audio" when -m is omitted
   defaults.output        "human" (default) or "json"
   spend.confirm_above    estimated cost in USD above which a generation needs
                          confirmation, --yes or --max-cost (default 1)
